@@ -13,8 +13,70 @@ function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setT
 function configured(){return window.supabase&&SUPABASE_URL.startsWith('https://')&&SUPABASE_ANON_KEY.length>30&&!SUPABASE_URL.includes('PASTE_')&&!SUPABASE_ANON_KEY.includes('PASTE_')}
 function setNet(){const on=navigator.onLine;$('netState').className='net '+(on?'online':'offline');$('netState').querySelector('span').textContent=on?(client?'Đang trực tuyến':'Chưa cấu hình máy chủ'):'Ngoại tuyến';$('footerStatus').textContent=on?'Kết nối Internet':'Đang dùng dữ liệu đã lưu'}
 async function init(){db=await openDB();ingredients=await getAll('ingredients');if(!ingredients.length){for(const name of seedIngredients)await put('ingredients',{name,personal:false});ingredients=await getAll('ingredients')}const fav=await get('prefs','favorites');favorites=new Set(fav?.value||[]);recipes=await getAll('recipes');if(configured())client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:false}});setNet();renderAll();if(client&&navigator.onLine){await syncCommunity();await flushQueue()}if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);window.addEventListener('online',async()=>{setNet();if(client){await syncCommunity();await flushQueue()}});window.addEventListener('offline',setNet)}
-async function syncCommunity(){if(!client||syncBusy||!navigator.onLine)return;syncBusy=true;$('syncText').textContent='Đang đồng bộ thư viện...';try{let cursor=await get('meta','lastSync');let total=0,keepGoing=true;while(keepGoing&&navigator.onLine){let query=client.from('recipes').select('id,name,author,description,ingredients,steps,time_minutes,image_url,created_at,updated_at').order('updated_at',{ascending:true}).order('id',{ascending:true}).range(0,499);if(cursor?.value){const c=cursor.value;query=query.or(`updated_at.gt.${c.updated_at},and(updated_at.eq.${c.updated_at},id.gt.${c.id})`)}const {data,error}=await query;if(error)throw error;for(const row of data||[])await put('recipes',{...row,source:'community',synced:true});total+=(data||[]).length;if(data?.length){const last=data[data.length-1];cursor={key:'lastSync',value:{updated_at:last.updated_at,id:last.id}};await put('meta',cursor)}keepGoing=(data||[]).length===500}recipes=await getAll('recipes');renderAll();$('syncText').textContent=`Đã đồng bộ ${total} công thức mới/cập nhật · ${recipes.length} công thức trên thiết bị`; }catch(e){console.error(e);$('syncText').textContent='Không đồng bộ được · đang dùng bản đã lưu';}finally{syncBusy=false}}
-async function flushQueue(){if(!client||!navigator.onLine)return;const queue=await getAll('queue');for(const item of queue){try{const {data,error}=await client.from('recipes').upsert(item.payload,{onConflict:'id',ignoreDuplicates:true}).select().maybeSingle();if(error)throw error;await del('queue',item.id);if(data)await put('recipes',{...data,source:'community',synced:true});else await del('recipes',item.id)}catch(e){console.warn('Queue retained',e.message);break}}recipes=await getAll('recipes');renderAll()}
+async function syncCommunity() {
+  if (!client || !navigator.onLine) return;
+
+  // Nếu đang có tiến trình đồng bộ, chờ tiến trình đó hoàn tất
+  if (syncBusy) {
+    while (syncBusy) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return;
+  }
+
+  syncBusy = true;;$('syncText').textContent='Đang đồng bộ thư viện...';try{let cursor=await get('meta','lastSync');let total=0,keepGoing=true;while(keepGoing&&navigator.onLine){let query=client.from('recipes').select('id,name,author,description,ingredients,steps,time_minutes,image_url,created_at,updated_at').order('updated_at',{ascending:true}).order('id',{ascending:true}).range(0,499);if(cursor?.value){const c=cursor.value;query=query.or(`updated_at.gt.${c.updated_at},and(updated_at.eq.${c.updated_at},id.gt.${c.id})`)}const {data,error}=await query;if(error)throw error;for(const row of data||[])await put('recipes',{...row,source:'community',synced:true});total+=(data||[]).length;if(data?.length){const last=data[data.length-1];cursor={key:'lastSync',value:{updated_at:last.updated_at,id:last.id}};await put('meta',cursor)}keepGoing=(data||[]).length===500}recipes=await getAll('recipes');renderAll();$('syncText').textContent=`Đã đồng bộ ${total} công thức mới/cập nhật · ${recipes.length} công thức trên thiết bị`; }catch(e){console.error(e);$('syncText').textContent='Không đồng bộ được · đang dùng bản đã lưu';}finally{syncBusy=false}}
+async function flushQueue() {
+  if (!client || !navigator.onLine) return;
+
+  const queue = await getAll('queue');
+
+  for (const item of queue) {
+    try {
+      const { data, error } = await client
+        .from('recipes')
+        .upsert(item.payload, {
+          onConflict: 'id',
+          ignoreDuplicates: true
+        })
+        .select()
+        .maybeSingle();
+
+      if (error) throw error;
+
+      let savedData = data;
+
+      // Nếu Supabase không trả dữ liệu sau upsert,
+      // kiểm tra bản ghi đã tồn tại trên máy chủ chưa.
+      if (!savedData) {
+        const { data: existing, error: checkError } = await client
+          .from('recipes')
+          .select('*')
+          .eq('id', item.id)
+          .maybeSingle();
+
+        if (checkError) throw checkError;
+        if (!existing) throw new Error('Chưa xác nhận được dữ liệu trên máy chủ.');
+
+        savedData = existing;
+      }
+
+      await put('recipes', {
+        ...savedData,
+        source: 'community',
+        synced: true
+      });
+
+      await del('queue', item.id);
+
+    } catch (e) {
+      console.warn('Queue retained', e.message);
+      break;
+    }
+  }
+
+  recipes = await getAll('recipes');
+  renderAll();
+}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderIngredientChecks(target,search='',selectedSet=picked,click){const list=ingredients.filter(x=>x.name.toLowerCase().includes(search.toLowerCase()));$(target).innerHTML=list.map(x=>`<button class="ingredient-pill ${selectedSet.has(x.name)?'on':''}" data-ing="${esc(x.name)}">${esc(x.name)}</button>`).join('')||'<span class="meta">Không tìm thấy nguyên liệu.</span>';$(target).querySelectorAll('[data-ing]').forEach(b=>b.onclick=()=>{const n=b.dataset.ing;if(click)click(n);else{picked.has(n)?picked.delete(n):picked.add(n);renderAll()}})}
 function renderIngredients(){renderIngredientChecks('ingredientChecks',$('ingredientSearch').value);$('pickedCount').textContent=picked.size?`${picked.size} nguyên liệu đang chọn`:'Chưa chọn nguyên liệu';renderIngredientChecks('formIngredientChecks',$('formIngredientSearch').value,new Set(formPicked.map(x=>x.name)),n=>{if(!formPicked.some(x=>x.name===n))formPicked.push({name:n,quantity:''});renderFormPicked();renderIngredientChecks('formIngredientChecks',$('formIngredientSearch').value,new Set(formPicked.map(x=>x.name)),formIngredientClick)});const q=$('allIngredientSearch').value.toLowerCase();$('allIngredients').innerHTML=ingredients.filter(x=>x.name.toLowerCase().includes(q)).map(x=>`<div class="manage-row"><span>${esc(x.name)}</span><button data-use="${esc(x.name)}">${picked.has(x.name)?'Đã chọn ✓':'Chọn +'}</button></div>`).join('');$('allIngredients').querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{const n=b.dataset.use;picked.has(n)?picked.delete(n):picked.add(n);renderAll()})}
@@ -25,7 +87,105 @@ function renderAll(){renderIngredients();renderRecipes()}
 function showRecipe(id){const r=recipes.find(x=>x.id===id);if(!r)return;const ing=(r.ingredients||[]).map(i=>typeof i==='string'?{name:i,quantity:''}:i);$('detailContent').innerHTML=`${r.image_url?`<img class="detail-image" src="${esc(r.image_url)}" loading="lazy" alt="${esc(r.name)}">`:''}<div class="meta">Tác giả: ${esc(r.author||'Chưa rõ')} · ${r.time_minutes?esc(r.time_minutes)+' phút':'Thời gian linh hoạt'}</div><h2 class="detail-title">${esc(r.name)}</h2><p class="meta">${esc(r.description||'')}</p><section class="detail-section"><h3>Nguyên liệu</h3><ul>${ing.map(i=>`<li>${esc(i.name)}${i.quantity?' — '+esc(i.quantity):''}</li>`).join('')}</ul></section><section class="detail-section"><h3>Cách thực hiện</h3><ol>${(r.steps||[]).map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>`;$('detailModal').hidden=false}
 function tabs(){document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));})}
 async function addIngredient(name){name=name.trim().replace(/\s+/g,' ');if(!name)return;if(ingredients.some(x=>x.name.toLocaleLowerCase('vi')===name.toLocaleLowerCase('vi'))){toast('Nguyên liệu đã có trong danh sách.');return}await put('ingredients',{name,personal:true});ingredients=await getAll('ingredients');picked.add(name);renderAll();toast('Đã thêm nguyên liệu.')}
-async function submitRecipe(e){e.preventDefault();const name=$('fName').value.trim(),author=$('fAuthor').value.trim(),steps=$('fSteps').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!name||!author||!steps.length||!formPicked.length){toast('Vui lòng nhập tên, tác giả, nguyên liệu và cách làm.');return}const qty=$('fQty').value.trim();const ing=formPicked.map((x,i)=>({name:x.name,quantity:x.quantity||(i===0?qty:'')}));const payload={name,author,description:$('fDesc').value.trim(),ingredients:ing,steps,time_minutes:parseInt($('fTime').value,10)||null,image_url:$('fImage').value.trim()||null};const id=uuid();const local={id,...payload,created_at:new Date().toISOString(),updated_at:new Date().toISOString(),source:'pending',synced:false};await put('recipes',local);const queueItem={id,payload:{...payload,id,created_at:local.created_at,updated_at:local.updated_at}};await put('queue',queueItem);recipes=await getAll('recipes');renderAll();$('recipeForm').reset();formPicked=[];renderFormPicked();if(client&&navigator.onLine){await flushQueue();toast('Đã gửi công thức lên cộng đồng!')}else toast('Đã lưu hàng đợi. Sẽ tự gửi khi có Internet.');document.querySelector('[data-tab="discover"]').click()}
+async function submitRecipe(e) {
+  e.preventDefault();
+
+  const inputName = $('fName').value.trim();
+  const author = $('fAuthor').value.trim();
+  const steps = $('fSteps').value.split('\n')
+    .map(x => x.trim()).filter(Boolean);
+
+  if (!inputName || !author || !steps.length || !formPicked.length) {
+    toast('Vui lòng nhập tên, tác giả, nguyên liệu và cách làm.');
+    return;
+  }
+// Đồng bộ thư viện trước khi đánh số phiên bản
+if (client && navigator.onLine) {
+  await syncCommunity();
+}
+recipes = await getAll('recipes');
+const name = getNextRecipeName(inputName, recipes);
+  const qty = $('fQty').value.trim();
+  const ing = formPicked.map((x, i) => ({
+    name: x.name,
+    quantity: x.quantity || (i === 0 ? qty : '')
+  }));
+  const payload = {
+    name,
+    author,
+    description: $('fDesc').value.trim(),
+    ingredients: ing,
+    steps,
+    time_minutes: parseInt($('fTime').value, 10) || null,
+    image_url: $('fImage').value.trim() || null
+  };
+  const id = uuid();
+
+  const local = {
+    id,
+    ...payload,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    source: 'pending',
+    synced: false
+  };
+
+  await put('recipes', local);
+
+  const queueItem = {
+    id,
+    payload: {
+      ...payload,
+      id,
+      created_at: local.created_at,
+      updated_at: local.updated_at
+    }
+  };
+
+  await put('queue', queueItem);
+
+  recipes = await getAll('recipes');
+  renderAll();
+
+  $('recipeForm').reset();
+  formPicked = [];
+  renderFormPicked();
+
+  if (client && navigator.onLine) {
+    await flushQueue();
+    toast(name === inputName
+      ? 'Đã gửi công thức lên cộng đồng!'
+      : `Đã lưu công thức với tên: ${name}`);
+  } else {
+    toast(`Đã lưu ${name}. Sẽ tự gửi khi có Internet.`);
+  }
+
+  document.querySelector('[data-tab="discover"]').click();
+}
+function getNextRecipeName(inputName, existingRecipes = []) {
+  const baseName = inputName.trim().replace(/\s+v\d+\.0$/i, '').trim();
+  const normalize = s => s.trim().toLocaleLowerCase('vi');
+
+  const base = normalize(baseName);
+  let hasExisting = false;
+  let maxVersion = 0;
+
+  existingRecipes.forEach(recipe => {
+    const currentName = (recipe.name || '').trim();
+    const match = currentName.match(/^(.*?)\s+v(\d+)\.0$/i);
+
+    if (match && normalize(match[1]) === base) {
+      hasExisting = true;
+      maxVersion = Math.max(maxVersion, Number(match[2]));
+    } else if (normalize(currentName) === base) {
+      hasExisting = true;
+    }
+  });
+
+  if (!hasExisting) return baseName;
+
+  return `${baseName} v${maxVersion + 1}.0`;
+}
 function bind(){tabs();$('recipeSearch').oninput=renderRecipes;$('ingredientSearch').oninput=renderIngredients;$('allIngredientSearch').oninput=renderIngredients;$('formIngredientSearch').oninput=renderIngredients;$('clearIngredients').onclick=()=>{picked.clear();renderAll()};document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('selected',x===b));renderRecipes()});$('newIngredientForm').onsubmit=e=>{e.preventDefault();addIngredient($('newIngredient').value);$('newIngredient').value=''};$('addRecipeIngredient').onclick=()=>{const n=$('newIngredient').value.trim();if(n){addIngredient(n).then(()=>formIngredientClick(n));$('newIngredient').value=''}else{const qty=$('fQty').value.trim();if(!formPicked.length){toast('Chọn nguyên liệu trước.');return}formPicked[formPicked.length-1].quantity=qty;renderFormPicked();$('fQty').value=''}};$('recipeForm').onsubmit=submitRecipe;$('syncBtn').onclick=async()=>{if(!client){toast('Cần cấu hình Supabase trong app.js trước.');return}await syncCommunity();await flushQueue();toast('Đã kiểm tra đồng bộ.')};$('closeModal').onclick=()=>$('detailModal').hidden=true;$('detailModal').onclick=e=>{if(e.target===$('detailModal'))$('detailModal').hidden=true}}
 document.addEventListener('DOMContentLoaded',()=>{bind();init().catch(e=>{console.error(e);toast('Không mở được bộ nhớ trên thiết bị.')})});
 
@@ -140,12 +300,7 @@ function setupExcelImport() {
 
   $('excelConfirmBtn').onclick = importExcelRecipes;
 }
-
 function parseExcelRows(data) {
-  const seen = new Set(
-    recipes.map(r => (r.name || '').trim().toLocaleLowerCase('vi'))
-  );
-
   return data.slice(1).map((row, index) => {
     const name = String(row[0] || '').trim();
     const author = String(row[1] || '').trim();
@@ -171,7 +326,6 @@ function parseExcelRows(data) {
       .map(x => x.trim())
       .filter(Boolean);
 
-    const key = name.toLocaleLowerCase('vi');
     let error = '';
 
     if (!name || !author) {
@@ -180,11 +334,7 @@ function parseExcelRows(data) {
       error = 'Chưa có nguyên liệu';
     } else if (!steps.length) {
       error = 'Chưa có cách làm';
-    } else if (seen.has(key)) {
-      error = 'Tên công thức bị trùng';
     }
-
-    if (key) seen.add(key);
 
     return {
       rowNumber: index + 2,
@@ -201,7 +351,6 @@ function parseExcelRows(data) {
     x.name || x.author || x.ingredients.length || x.steps.length
   );
 }
-
 function renderExcelPreview() {
   const valid = excelImportRows.filter(x => !x.error);
   const invalid = excelImportRows.filter(x => x.error);
@@ -223,7 +372,6 @@ function renderExcelPreview() {
 
   $('excelConfirmBtn').disabled = valid.length === 0;
 }
-
 async function importExcelRecipes() {
   const valid = excelImportRows.filter(x => !x.error);
 
@@ -236,13 +384,26 @@ async function importExcelRecipes() {
   $('excelConfirmBtn').textContent = 'Đang nhập...';
 
   try {
+    // Cập nhật thư viện trước khi đánh số phiên bản
+    if (client && navigator.onLine) {
+      await syncCommunity();
+    }
+
+    let existingRecipes = await getAll('recipes');
+
     for (const item of valid) {
+      // Tạo tên phiên bản tiếp theo
+      const finalName = getNextRecipeName(
+        item.name,
+        existingRecipes
+      );
+
       const id = uuid();
       const now = new Date().toISOString();
 
       const payload = {
         id,
-        name: item.name,
+        name: finalName,
         author: item.author,
         description: item.description,
         ingredients: item.ingredients,
@@ -253,16 +414,18 @@ async function importExcelRecipes() {
         updated_at: now
       };
 
-      await put('recipes', {
+      const local = {
         ...payload,
         source: 'pending',
         synced: false
-      });
+      };
 
-      await put('queue', {
-        id,
-        payload
-      });
+      await put('recipes', local);
+      await put('queue', { id, payload });
+
+      // Thêm ngay vào danh sách để dòng tiếp theo
+      // trong cùng file Excel nhận phiên bản kế tiếp
+      existingRecipes.push(local);
     }
 
     recipes = await getAll('recipes');
@@ -277,6 +440,7 @@ async function importExcelRecipes() {
     } else {
       toast(`Đã lưu ${valid.length} công thức. Sẽ đồng bộ khi có Internet.`);
     }
+
   } catch (error) {
     console.error(error);
     toast('Có lỗi khi nhập Excel. Hãy kiểm tra lại dữ liệu.');
@@ -285,7 +449,6 @@ async function importExcelRecipes() {
     $('excelConfirmBtn').textContent = 'Xác nhận nhập';
   }
 }
-
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', setupExcelImport);
 } else {
