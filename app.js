@@ -20,7 +20,7 @@ function renderIngredientChecks(target,search='',selectedSet=picked,click){const
 function renderIngredients(){renderIngredientChecks('ingredientChecks',$('ingredientSearch').value);$('pickedCount').textContent=picked.size?`${picked.size} nguyên liệu đang chọn`:'Chưa chọn nguyên liệu';renderIngredientChecks('formIngredientChecks',$('formIngredientSearch').value,new Set(formPicked.map(x=>x.name)),n=>{if(!formPicked.some(x=>x.name===n))formPicked.push({name:n,quantity:''});renderFormPicked();renderIngredientChecks('formIngredientChecks',$('formIngredientSearch').value,new Set(formPicked.map(x=>x.name)),formIngredientClick)});const q=$('allIngredientSearch').value.toLowerCase();$('allIngredients').innerHTML=ingredients.filter(x=>x.name.toLowerCase().includes(q)).map(x=>`<div class="manage-row"><span>${esc(x.name)}</span><button data-use="${esc(x.name)}">${picked.has(x.name)?'Đã chọn ✓':'Chọn +'}</button></div>`).join('');$('allIngredients').querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{const n=b.dataset.use;picked.has(n)?picked.delete(n):picked.add(n);renderAll()})}
 function formIngredientClick(n){if(!formPicked.some(x=>x.name===n))formPicked.push({name:n,quantity:''});renderFormPicked();renderIngredients()}
 function renderFormPicked(){$('chosenRecipeIngredients').innerHTML=formPicked.map((x,i)=>`<div class="chosen-item"><span>${esc(x.name)}${x.quantity?' · '+esc(x.quantity):''}</span><button type="button" data-remove="${i}" aria-label="Xóa">×</button></div>`).join('');$('chosenRecipeIngredients').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{formPicked.splice(+b.dataset.remove,1);renderFormPicked();renderIngredients()})}
-function renderRecipes(){const q=$('recipeSearch').value.trim().toLocaleLowerCase('vi');const rows=recipes.filter(r=>r.name.toLocaleLowerCase('vi').includes(q)||r.author.toLocaleLowerCase('vi').includes(q));const mapped=rows.map(r=>{const req=(r.ingredients||[]).map(i=>typeof i==='string'?i:i.name);const missing=req.filter(n=>!picked.has(n));return {...r,missing,ratio:req.length?(req.length-missing.length)/req.length:0}}).filter(r=>filter==='ready'?r.missing.length===0:filter==='near'?r.missing.length>0&&r.missing.length<=2:filter==='saved'?favorites.has(r.id):true).sort((a,b)=>a.missing.length-b.missing.length);$('recipeList').innerHTML=mapped.map(r=>`<article class="recipe-card"><div><div class="meta">${esc(r.author||'Tác giả chưa ghi')} · ${r.time_minutes?esc(r.time_minutes)+' phút':'Thời gian linh hoạt'}</div><h3>${esc(r.name)}</h3><p>${esc(r.description||'Công thức được chia sẻ bởi cộng đồng.')}</p><div class="card-actions"><button class="smallbtn" data-open="${esc(r.id)}">Xem công thức</button><button class="heart" data-fav="${esc(r.id)}" aria-label="Yêu thích">${favorites.has(r.id)?'♥':'♡'}</button></div></div><span class="status ${r.missing.length?'missing':''}">${r.missing.length?`Thiếu ${r.missing.length}`:'Có thể làm ngay'}</span></article>`).join('')||'<div class="empty">Chưa có công thức phù hợp. Hãy đổi từ khóa hoặc chọn thêm nguyên liệu.</div>';$('recipeList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>showRecipe(b.dataset.open));$('recipeList').querySelectorAll('[data-fav]').forEach(b=>b.onclick=async()=>{const id=b.dataset.fav;favorites.has(id)?favorites.delete(id):favorites.add(id);await put('prefs',{key:'favorites',value:[...favorites]});renderRecipes()})}
+function renderRecipes(){const q=$('recipeSearch').value.trim().toLocaleLowerCase('vi');const rows=recipes.filter(r=>r.name.toLocaleLowerCase('vi').includes(q)||(r.author||'').toLocaleLowerCase('vi').includes(q));const mapped=rows.map(r=>{const req=(r.ingredients||[]).map(i=>typeof i==='string'?i:i.name);const missing=req.filter(n=>!picked.has(n));return {...r,missing,ratio:req.length?(req.length-missing.length)/req.length:0}}).filter(r=>filter==='ready'?r.missing.length===0:filter==='near'?r.missing.length>0&&r.missing.length<=2:filter==='saved'?favorites.has(r.id):true).sort((a,b)=>a.missing.length-b.missing.length);$('recipeList').innerHTML=mapped.map(r=>`<article class="recipe-card"><div><div class="meta">${esc(r.author||'Tác giả chưa ghi')} · ${r.time_minutes?esc(r.time_minutes)+' phút':'Thời gian linh hoạt'}</div><h3>${esc(r.name)}</h3><p>${esc(r.description||'Công thức được chia sẻ bởi cộng đồng.')}</p><div class="card-actions"><button class="smallbtn" data-open="${esc(r.id)}">Xem công thức</button><button class="heart" data-fav="${esc(r.id)}" aria-label="Yêu thích">${favorites.has(r.id)?'♥':'♡'}</button></div></div><span class="status ${r.missing.length?'missing':''}">${r.missing.length?`Thiếu ${r.missing.length}`:'Có thể làm ngay'}</span></article>`).join('')||'<div class="empty">Chưa có công thức phù hợp. Hãy đổi từ khóa hoặc chọn thêm nguyên liệu.</div>';$('recipeList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>showRecipe(b.dataset.open));$('recipeList').querySelectorAll('[data-fav]').forEach(b=>b.onclick=async()=>{const id=b.dataset.fav;favorites.has(id)?favorites.delete(id):favorites.add(id);await put('prefs',{key:'favorites',value:[...favorites]});renderRecipes()})}
 function renderAll(){renderIngredients();renderRecipes()}
 function showRecipe(id){const r=recipes.find(x=>x.id===id);if(!r)return;const ing=(r.ingredients||[]).map(i=>typeof i==='string'?{name:i,quantity:''}:i);$('detailContent').innerHTML=`${r.image_url?`<img class="detail-image" src="${esc(r.image_url)}" loading="lazy" alt="${esc(r.name)}">`:''}<div class="meta">Tác giả: ${esc(r.author||'Chưa rõ')} · ${r.time_minutes?esc(r.time_minutes)+' phút':'Thời gian linh hoạt'}</div><h2 class="detail-title">${esc(r.name)}</h2><p class="meta">${esc(r.description||'')}</p><section class="detail-section"><h3>Nguyên liệu</h3><ul>${ing.map(i=>`<li>${esc(i.name)}${i.quantity?' — '+esc(i.quantity):''}</li>`).join('')}</ul></section><section class="detail-section"><h3>Cách thực hiện</h3><ol>${(r.steps||[]).map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>`;$('detailModal').hidden=false}
 function tabs(){document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));})}
@@ -28,3 +28,268 @@ async function addIngredient(name){name=name.trim().replace(/\s+/g,' ');if(!name
 async function submitRecipe(e){e.preventDefault();const name=$('fName').value.trim(),author=$('fAuthor').value.trim(),steps=$('fSteps').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!name||!author||!steps.length||!formPicked.length){toast('Vui lòng nhập tên, tác giả, nguyên liệu và cách làm.');return}const qty=$('fQty').value.trim();const ing=formPicked.map((x,i)=>({name:x.name,quantity:x.quantity||(i===0?qty:'')}));const payload={name,author,description:$('fDesc').value.trim(),ingredients:ing,steps,time_minutes:parseInt($('fTime').value,10)||null,image_url:$('fImage').value.trim()||null};const id=uuid();const local={id,...payload,created_at:new Date().toISOString(),updated_at:new Date().toISOString(),source:'pending',synced:false};await put('recipes',local);const queueItem={id,payload:{...payload,id,created_at:local.created_at,updated_at:local.updated_at}};await put('queue',queueItem);recipes=await getAll('recipes');renderAll();$('recipeForm').reset();formPicked=[];renderFormPicked();if(client&&navigator.onLine){await flushQueue();toast('Đã gửi công thức lên cộng đồng!')}else toast('Đã lưu hàng đợi. Sẽ tự gửi khi có Internet.');document.querySelector('[data-tab="discover"]').click()}
 function bind(){tabs();$('recipeSearch').oninput=renderRecipes;$('ingredientSearch').oninput=renderIngredients;$('allIngredientSearch').oninput=renderIngredients;$('formIngredientSearch').oninput=renderIngredients;$('clearIngredients').onclick=()=>{picked.clear();renderAll()};document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('selected',x===b));renderRecipes()});$('newIngredientForm').onsubmit=e=>{e.preventDefault();addIngredient($('newIngredient').value);$('newIngredient').value=''};$('addRecipeIngredient').onclick=()=>{const n=$('newIngredient').value.trim();if(n){addIngredient(n).then(()=>formIngredientClick(n));$('newIngredient').value=''}else{const qty=$('fQty').value.trim();if(!formPicked.length){toast('Chọn nguyên liệu trước.');return}formPicked[formPicked.length-1].quantity=qty;renderFormPicked();$('fQty').value=''}};$('recipeForm').onsubmit=submitRecipe;$('syncBtn').onclick=async()=>{if(!client){toast('Cần cấu hình Supabase trong app.js trước.');return}await syncCommunity();await flushQueue();toast('Đã kiểm tra đồng bộ.')};$('closeModal').onclick=()=>$('detailModal').hidden=true;$('detailModal').onclick=e=>{if(e.target===$('detailModal'))$('detailModal').hidden=true}}
 document.addEventListener('DOMContentLoaded',()=>{bind();init().catch(e=>{console.error(e);toast('Không mở được bộ nhớ trên thiết bị.')})});
+
+/* ===== NHAP HANG LOAT CONG THUC TU EXCEL ===== */
+
+let excelImportRows = [];
+
+function loadExcelLibrary() {
+  return new Promise((resolve, reject) => {
+    if (window.XLSX) return resolve();
+
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('Không tải được thư viện Excel. Hãy kiểm tra Internet.'));
+    document.head.appendChild(script);
+  });
+}
+
+function setupExcelImport() {
+  if ($('excelImportBtn')) return;
+
+  const form = $('recipeForm');
+  if (!form) return;
+
+  const toolbar = document.createElement('div');
+  toolbar.id = 'excelImportToolbar';
+  toolbar.style.cssText = 'margin:16px 0;padding:14px;border:1px solid #ddd;border-radius:12px';
+
+  toolbar.innerHTML = `
+    <strong>Nhập công thức hàng loạt</strong>
+    <p style="font-size:13px;color:#777">
+      Chọn file Excel theo mẫu 7 cột A–G để nhập nhiều công thức cùng lúc.
+    </p>
+    <input id="excelFileInput" type="file"
+      accept=".xlsx,.xls,.csv" hidden>
+    <button type="button" id="excelImportBtn">
+      📥 Chọn file Excel
+    </button>
+  `;
+
+  form.parentElement.insertBefore(toolbar, form);
+
+  const modal = document.createElement('div');
+  modal.id = 'excelPreviewModal';
+  modal.hidden = true;
+  modal.style.cssText = `
+    position:fixed;inset:0;z-index:9999;
+    background:#0009;padding:16px;overflow:auto;
+  `;
+
+  modal.innerHTML = `
+    <div style="background:white;max-width:850px;margin:30px auto;
+      padding:20px;border-radius:12px;color:#222">
+      <h2>Xem trước công thức Excel</h2>
+      <p id="excelSummary"></p>
+      <div style="overflow:auto;max-height:55vh">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr>
+              <th>Tên công thức</th>
+              <th>Tác giả</th>
+              <th>Nguyên liệu</th>
+              <th>Cách làm</th>
+              <th>Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody id="excelPreviewBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
+        <button type="button" id="excelConfirmBtn">Xác nhận nhập</button>
+        <button type="button" id="excelCancelBtn">Hủy</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  $('excelImportBtn').onclick = () => $('excelFileInput').click();
+
+  $('excelFileInput').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+      toast('Đang đọc file Excel...');
+      await loadExcelLibrary();
+
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const data = XLSX.utils.sheet_to_json(sheet, {
+        header: 1,
+        defval: ''
+      });
+
+      excelImportRows = parseExcelRows(data);
+      renderExcelPreview();
+      modal.hidden = false;
+    } catch (error) {
+      console.error(error);
+      toast(error.message || 'Không đọc được file Excel.');
+    }
+
+    e.target.value = '';
+  };
+
+  $('excelCancelBtn').onclick = () => {
+    modal.hidden = true;
+  };
+
+  $('excelConfirmBtn').onclick = importExcelRecipes;
+}
+
+function parseExcelRows(data) {
+  const seen = new Set(
+    recipes.map(r => (r.name || '').trim().toLocaleLowerCase('vi'))
+  );
+
+  return data.slice(1).map((row, index) => {
+    const name = String(row[0] || '').trim();
+    const author = String(row[1] || '').trim();
+    const description = String(row[2] || '').trim();
+    const ingredientText = String(row[3] || '').trim();
+    const stepText = String(row[4] || '').trim();
+    const time = parseInt(row[5], 10);
+    const image = String(row[6] || '').trim();
+
+    const ingredients = ingredientText
+      .split(/\r?\n/)
+      .map(line => {
+        const parts = line.split('|');
+        return {
+          name: (parts[0] || '').trim(),
+          quantity: (parts.slice(1).join('|') || '').trim()
+        };
+      })
+      .filter(x => x.name);
+
+    const steps = stepText
+      .split(/\r?\n/)
+      .map(x => x.trim())
+      .filter(Boolean);
+
+    const key = name.toLocaleLowerCase('vi');
+    let error = '';
+
+    if (!name || !author) {
+      error = 'Thiếu tên bánh hoặc tác giả';
+    } else if (!ingredients.length) {
+      error = 'Chưa có nguyên liệu';
+    } else if (!steps.length) {
+      error = 'Chưa có cách làm';
+    } else if (seen.has(key)) {
+      error = 'Tên công thức bị trùng';
+    }
+
+    if (key) seen.add(key);
+
+    return {
+      rowNumber: index + 2,
+      name,
+      author,
+      description,
+      ingredients,
+      steps,
+      time_minutes: Number.isFinite(time) && time > 0 ? time : null,
+      image_url: image || null,
+      error
+    };
+  }).filter(x =>
+    x.name || x.author || x.ingredients.length || x.steps.length
+  );
+}
+
+function renderExcelPreview() {
+  const valid = excelImportRows.filter(x => !x.error);
+  const invalid = excelImportRows.filter(x => x.error);
+
+  $('excelSummary').textContent =
+    `Tổng ${excelImportRows.length} dòng · ${valid.length} hợp lệ · ${invalid.length} cần kiểm tra`;
+
+  $('excelPreviewBody').innerHTML = excelImportRows.map(x => `
+    <tr style="border-top:1px solid #ddd">
+      <td>${esc(x.name)}</td>
+      <td>${esc(x.author)}</td>
+      <td>${x.ingredients.length}</td>
+      <td>${x.steps.length}</td>
+      <td style="color:${x.error ? '#c33' : '#16834a'}">
+        ${x.error ? esc(x.error) : 'Hợp lệ'}
+      </td>
+    </tr>
+  `).join('');
+
+  $('excelConfirmBtn').disabled = valid.length === 0;
+}
+
+async function importExcelRecipes() {
+  const valid = excelImportRows.filter(x => !x.error);
+
+  if (!valid.length) {
+    toast('Không có công thức hợp lệ để nhập.');
+    return;
+  }
+
+  $('excelConfirmBtn').disabled = true;
+  $('excelConfirmBtn').textContent = 'Đang nhập...';
+
+  try {
+    for (const item of valid) {
+      const id = uuid();
+      const now = new Date().toISOString();
+
+      const payload = {
+        id,
+        name: item.name,
+        author: item.author,
+        description: item.description,
+        ingredients: item.ingredients,
+        steps: item.steps,
+        time_minutes: item.time_minutes,
+        image_url: item.image_url,
+        created_at: now,
+        updated_at: now
+      };
+
+      await put('recipes', {
+        ...payload,
+        source: 'pending',
+        synced: false
+      });
+
+      await put('queue', {
+        id,
+        payload
+      });
+    }
+
+    recipes = await getAll('recipes');
+    renderAll();
+
+    $('excelPreviewModal').hidden = true;
+    excelImportRows = [];
+
+    if (client && navigator.onLine) {
+      await flushQueue();
+      toast(`Đã nhập ${valid.length} công thức và gửi đồng bộ.`);
+    } else {
+      toast(`Đã lưu ${valid.length} công thức. Sẽ đồng bộ khi có Internet.`);
+    }
+  } catch (error) {
+    console.error(error);
+    toast('Có lỗi khi nhập Excel. Hãy kiểm tra lại dữ liệu.');
+  } finally {
+    $('excelConfirmBtn').disabled = false;
+    $('excelConfirmBtn').textContent = 'Xác nhận nhập';
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupExcelImport);
+} else {
+  setupExcelImport();
+}
+
+/* ===== KET THUC NHAP EXCEL ===== */
