@@ -55,23 +55,6 @@
 
     <section id="contribute" class="view">
       <div class="section-head"><div><h2>Chia sẻ công thức</h2><p>Công thức được đăng công khai ngay sau khi gửi.</p></div></div>
-
-      <div class="bulk-import">
-        <div class="bulk-heading">
-          <div><h3>Nhập công thức hàng loạt</h3><p>Tải mẫu Excel, điền nhiều món bánh rồi nhập vào thư viện.</p></div>
-          <span class="bulk-icon">XLSX</span>
-        </div>
-        <a class="secondary download-template" href="./template-cong-thuc.xlsx" download="template-cong-thuc.xlsx">↓ Tải file Excel mẫu</a>
-        <label class="bulk-file-label" for="bulkExcel">＋ Chọn file Excel để nhập</label>
-        <input id="bulkExcel" type="file" accept=".xlsx,.xls" hidden>
-        <p id="bulkFileName" class="form-note">Chưa chọn file Excel.</p>
-        <div id="bulkPreview" class="bulk-preview" hidden>
-          <div id="bulkSummary" class="bulk-summary"></div>
-          <div id="bulkRows" class="bulk-rows"></div>
-          <button id="bulkImportBtn" class="primary full" type="button" disabled>Nhập công thức hợp lệ</button>
-        </div>
-      </div>
-
       <form id="recipeForm" class="form-card">
         <label>Tên món bánh *<input id="fName" required maxlength="100" placeholder="Ví dụ: Bánh bông lan cuộn"></label>
         <label>Tác giả *<input id="fAuthor" required maxlength="60" placeholder="Tên bạn muốn hiển thị"></label>
