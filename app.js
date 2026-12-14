@@ -222,13 +222,13 @@ function setupExcelImport() {
 <a href="./template-cong-thuc.xlsx"
    download="template-cong-thuc.xlsx"
    style="display:inline-block;margin:8px 0 12px;padding:10px 14px;background:#eaf0e9;color:#355b47;border-radius:10px;text-decoration:none;font-size:13px;font-weight:600">
-  ↓ Tải file Excel mẫu
+ 📥 Tải file công thức mẫu
 </a>
 
     <input id="excelFileInput" type="file"
       accept=".xlsx,.xls,.csv" hidden>
     <button type="button" id="excelImportBtn">
-      📥 Chọn file Excel
+      📥 Tải lên công thức
     </button>
   `;
 
