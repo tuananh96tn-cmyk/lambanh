@@ -216,10 +216,15 @@ function setupExcelImport() {
   toolbar.style.cssText = 'margin:16px 0;padding:14px;border:1px solid #ddd;border-radius:12px';
 
   toolbar.innerHTML = `
-    <strong>Nhập công thức hàng loạt</strong>
     <p style="font-size:13px;color:#777">
-      Chọn file Excel theo mẫu 7 cột A–G để nhập nhiều công thức cùng lúc.
+  Tải file Excel mẫu, điền công thức rồi nhập nhiều món bánh cùng lúc.
     </p>
+<a href="./template-cong-thuc.xlsx"
+   download="template-cong-thuc.xlsx"
+   style="display:inline-block;margin:8px 0 12px;padding:10px 14px;background:#eaf0e9;color:#355b47;border-radius:10px;text-decoration:none;font-size:13px;font-weight:600">
+  ↓ Tải file Excel mẫu
+</a>
+
     <input id="excelFileInput" type="file"
       accept=".xlsx,.xls,.csv" hidden>
     <button type="button" id="excelImportBtn">
